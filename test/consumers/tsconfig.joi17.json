@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "joi": ["../../node_modules/joi17/lib/index.d.ts"] }
+  }
+}
