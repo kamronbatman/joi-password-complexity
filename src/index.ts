@@ -1,9 +1,35 @@
-import Joi, { CustomHelpers, Extension } from 'joi';
+import Joi, { type CustomHelpers, type ErrorReport, type Extension } from 'joi';
 
-// pluralize
-const p = (word: string, num = 0): string => (num === 1 ? word : `${word}s`);
-const isPositive = (num = 0): number => Number(num > 0);
-const clamp = (value: number, min: number, max: number): number => (value < min ? min : value > max ? max : value);
+export interface JoiPasswordComplexity extends Joi.StringSchema {
+  passwordComplexity(): this;
+}
+
+/** A character requirement, checked alongside the built-in ones. */
+export interface ComplexityRule {
+  /** Unique name. Failures are reported as `passwordComplexity.<name>`. */
+  name: string;
+  /** Matches one occurrence of what is being counted, usually a single character. */
+  pattern: RegExp;
+  /** Minimum number of matches. Defaults to 1; 0 disables the rule. */
+  min?: number;
+  /** Error text that follows the label. Treated as a joi message template. */
+  message?: string;
+}
+
+export interface ComplexityOptions {
+  /** Minimum length. Omitted or 0 means no minimum. */
+  min?: number;
+  /** Maximum length. Omitted or 0 means no maximum. */
+  max?: number;
+  lowerCase?: number;
+  upperCase?: number;
+  numeric?: number;
+  symbol?: number;
+  /** How many of the enabled requirements must be met. Omitted or 0 means all of them. */
+  requirementCount?: number;
+  /** Additional requirements. These count toward `requirementCount`. */
+  rules?: readonly ComplexityRule[];
+}
 
 const defaultOptions: ComplexityOptions = {
   min: 8,
@@ -15,101 +41,117 @@ const defaultOptions: ComplexityOptions = {
   requirementCount: 4,
 };
 
-export interface JoiPasswordComplexity extends Joi.StringSchema {
-  passwordComplexity(): this;
-}
+const TYPE = 'passwordComplexity';
+const reservedNames = ['tooShort', 'tooLong', 'requirementCount'];
 
-export interface ComplexityOptions {
-  min?: number;
-  max?: number;
-  lowerCase?: number;
-  upperCase?: number;
-  numeric?: number;
-  symbol?: number;
-  requirementCount?: number;
-}
+const pluralize = (word: string, count: number): string => (count === 1 ? word : `${word}s`);
 
-export default ({
-  min = 0,
-  max = 0,
-  lowerCase = 0,
-  upperCase = 0,
-  numeric = 0,
-  symbol = 0,
-  requirementCount = 0,
-}: ComplexityOptions = defaultOptions, label = '{{#label}}'): JoiPasswordComplexity => {
-  const joiPasswordComplexity: Extension = {
-    type: 'passwordComplexity',
+const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(value, max));
+
+// `match` counts every occurrence only with the global flag, and sticky would stop at the first gap.
+const toCountingPattern = ({ source, flags }: RegExp): RegExp => new RegExp(source, `${flags.replace(/[gy]/g, '')}g`);
+
+// Comparisons with NaN are always false, which would silently disable a check.
+const assertNumbers = (values: Record<string, number>): void => {
+  for (const [name, value] of Object.entries(values)) {
+    if (Number.isNaN(value)) throw new Error(`${name} must be a number`);
+  }
+};
+
+const assertRules = (rules: readonly ComplexityRule[]): void => {
+  const seen = new Set(reservedNames);
+
+  for (const { name, min = 1 } of rules) {
+    if (!name) throw new Error('Rule name is required');
+    if (seen.has(name)) throw new Error(`Duplicate or reserved rule name: "${name}"`);
+    seen.add(name);
+    assertNumbers({ [name]: min });
+  }
+};
+
+export default function passwordComplexity(
+  {
+    min = 0,
+    max = 0,
+    lowerCase = 0,
+    upperCase = 0,
+    numeric = 0,
+    symbol = 0,
+    requirementCount = 0,
+    rules: customRules = [],
+  }: ComplexityOptions = defaultOptions,
+  label = '{{#label}}',
+): JoiPasswordComplexity {
+  assertNumbers({ min, max, lowerCase, upperCase, numeric, symbol, requirementCount });
+
+  const allRules: ComplexityRule[] = [
+    {
+      name: 'lowercase',
+      pattern: /[a-z]/,
+      min: lowerCase,
+      message: `should contain at least ${lowerCase} lower-cased ${pluralize('letter', lowerCase)}`,
+    },
+    {
+      name: 'uppercase',
+      pattern: /[A-Z]/,
+      min: upperCase,
+      message: `should contain at least ${upperCase} upper-cased ${pluralize('letter', upperCase)}`,
+    },
+    {
+      name: 'numeric',
+      pattern: /[0-9]/,
+      min: numeric,
+      message: `should contain at least ${numeric} ${pluralize('number', numeric)}`,
+    },
+    {
+      name: 'symbol',
+      pattern: /[^a-zA-Z0-9]/,
+      min: symbol,
+      message: `should contain at least ${symbol} ${pluralize('symbol', symbol)}`,
+    },
+    ...customRules,
+  ];
+
+  assertRules(allRules);
+
+  const rules = allRules
+    .map(({ name, pattern, min: count = 1, message }) => ({
+      code: `${TYPE}.${name}`,
+      pattern: toCountingPattern(pattern),
+      min: count,
+      message: message ?? `should contain at least ${count} ${name} ${pluralize('character', count)}`,
+    }))
+    .filter((rule) => rule.min > 0);
+
+  const requirement = clamp(requirementCount || rules.length, 1, rules.length);
+
+  const extension: Extension = {
+    type: TYPE,
     base: Joi.string(),
     messages: {
-      'passwordComplexity.tooShort':
-        `${label} should be at least ${min} ${p('character', min)} long`,
-      'passwordComplexity.tooLong':
-        `${label} should not be longer than ${max} ${p('character', max)}`,
-      'passwordComplexity.lowercase':
-        `${label} should contain at least ${lowerCase} lower-cased ${p('letter', lowerCase)}`,
-      'passwordComplexity.uppercase':
-        `${label} should contain at least ${upperCase} upper-cased ${p('letter', upperCase)}`,
-      'passwordComplexity.numeric':
-        `${label} should contain at least ${numeric} ${p('number', numeric)}`,
-      'passwordComplexity.symbol':
-        `${label} should contain at least ${symbol} ${p('symbol', symbol)}`,
-      'passwordComplexity.requirementCount':
-        `${label} must meet at least ${requirementCount} of the complexity requirements`,
+      [`${TYPE}.tooShort`]: `${label} should be at least ${min} ${pluralize('character', min)} long`,
+      [`${TYPE}.tooLong`]: `${label} should not be longer than ${max} ${pluralize('character', max)}`,
+      [`${TYPE}.requirementCount`]: `${label} must meet at least ${requirementCount} of the complexity requirements`,
+      ...Object.fromEntries(rules.map(({ code, message }) => [code, `${label} ${message}`])),
     },
     validate: (value: unknown, helpers: CustomHelpers) => {
-      const errors = [];
+      if (typeof value !== 'string') return { value };
 
-      if (typeof value === 'string') {
-        const lowercaseCount = value.match(/[a-z]/g)?.length ?? 0;
-        const upperCaseCount = value.match(/[A-Z]/g)?.length ?? 0;
-        const numericCount = value.match(/[0-9]/g)?.length ?? 0;
-        const symbolCount = value.match(/[^a-zA-Z0-9]/g)?.length ?? 0;
+      const errors: ErrorReport[] = [];
 
-        const meetsMin = min && value.length >= min;
-        const meetsMax = max && value.length <= max;
+      if (min > 0 && value.length < min) errors.push(helpers.error(`${TYPE}.tooShort`, { value }));
+      if (max > 0 && value.length > max) errors.push(helpers.error(`${TYPE}.tooLong`, { value }));
 
-        const meetsLowercase = lowercaseCount >= (lowerCase);
-        const meetsUppercase = upperCaseCount >= (upperCase);
-        const meetsNumeric = numericCount >= (numeric);
-        const meetsSymbol = symbolCount >= (symbol);
+      const unmet = rules.filter((rule) => (value.match(rule.pattern)?.length ?? 0) < rule.min);
 
-        const maxRequirement = isPositive(lowerCase) + isPositive(upperCase) +
-          isPositive(numeric) + isPositive(symbol);
-
-        const requirement = clamp(requirementCount || maxRequirement, 1, maxRequirement);
-
-        const requirementErrors = [];
-
-        if (!meetsMin) errors.push(helpers.error('passwordComplexity.tooShort', { value }));
-        if (!meetsMax) errors.push(helpers.error('passwordComplexity.tooLong', { value }));
-        if (!meetsLowercase) {
-          requirementErrors.push(helpers.error('passwordComplexity.lowercase', { value }));
-        }
-        if (!meetsUppercase) {
-          requirementErrors.push(helpers.error('passwordComplexity.uppercase', { value }));
-        }
-        if (!meetsNumeric) {
-          requirementErrors.push(helpers.error('passwordComplexity.numeric', { value }));
-        }
-        if (!meetsSymbol) {
-          requirementErrors.push(helpers.error('passwordComplexity.symbol', { value }));
-        }
-
-        if (maxRequirement - requirementErrors.length < requirement) {
-          errors.push(...requirementErrors);
-          if (requirement < maxRequirement) {
-            errors.push(helpers.error('passwordComplexity.requirementCount', { value }));
-          }
-        }
+      if (rules.length - unmet.length < requirement) {
+        errors.push(...unmet.map(({ code }) => helpers.error(code, { value })));
+        if (requirement < rules.length) errors.push(helpers.error(`${TYPE}.requirementCount`, { value }));
       }
 
-      return {
-        value,
-        errors: errors.length ? errors : null,
-      };
+      return errors.length ? { value, errors } : { value };
     },
   };
 
-  return (Joi.extend(joiPasswordComplexity) as JoiPasswordComplexity).passwordComplexity();
-};
+  return (Joi.extend(extension) as { passwordComplexity(): JoiPasswordComplexity }).passwordComplexity();
+}

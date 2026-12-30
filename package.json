@@ -1,52 +1,54 @@
 {
   "name": "joi-password-complexity",
-  "version": "5.2.0",
+  "version": "6.0.0",
   "description": "Joi validation for password complexity requirements.",
-  "main": "lib/index.js",
-  "module": "lib/index.es.js",
-  "types": "lib/index.d.ts",
-  "jsnext:main": "lib/index.es.js",
+  "type": "module",
+  "main": "./lib/index.cjs",
+  "module": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./lib/index.d.ts",
+        "default": "./lib/index.js"
+      },
+      "require": {
+        "types": "./lib/index.d.cts",
+        "default": "./lib/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
   "scripts": {
-    "test": "jest",
-    "lint": "eslint src --ext .js,.ts",
-    "lint-fix": "yarn lint --fix",
-    "build": "rimraf ./lib && rollup -c",
-    "prepublishOnly": "yarn build"
+    "test": "bun test src",
+    "test:joi17": "bun test --preload ./test/joi17.preload.ts src",
+    "lint": "bun lint --no-script --quiet",
+    "typecheck": "bun check --no-script",
+    "build": "rm -rf lib && bun build --packages=external --target=browser --format=esm --dts --outdir=lib src/index.ts && bun build --packages=external --target=browser --format=cjs --outfile=lib/index.cjs src/index.cts && cp types/index.d.cts lib/index.d.cts",
+    "test:package": "bun run build && bun test ./test/package.test.ts && bun check --no-script -p test/consumers/tsconfig.json && bun check --no-script -p test/consumers/tsconfig.joi17.json",
+    "check": "bun run build && bun run lint && bun run typecheck && bun run test && bun run test:joi17 && bun run test:package",
+    "prepublishOnly": "bun run check",
+    "release": "bun run check && bun publish"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kamronbatman/joi-password-complexity.git"
   },
   "peerDependencies": {
-    "joi": ">= 17"
+    "joi": "^17.0.0 || ^18.0.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.22.8",
-    "@babel/preset-env": "^7.22.7",
-    "@babel/preset-typescript": "^7.22.5",
-    "@rollup/plugin-commonjs": "^25.0.2",
-    "@rollup/plugin-node-resolve": "^15.1.0",
-    "@types/jest": "^29.5.3",
-    "@types/joi": "^17.2.2",
-    "@typescript-eslint/eslint-plugin": "^6.0.0",
-    "@typescript-eslint/parser": "^6.0.0",
-    "babel-jest": "^29.6.1",
-    "eslint": "^8.44.0",
-    "eslint-config-airbnb-base": "^15.0.0",
-    "eslint-config-airbnb-typescript": "^17.0.0",
-    "eslint-plugin-import": "^2.27.5",
-    "eslint-plugin-jest": "^27.2.2",
-    "jest": "^29.6.1",
-    "joi": "^17.9.2",
-    "rimraf": "^5.0.1",
-    "rollup": "^3.26.2",
-    "rollup-plugin-peer-deps-external": "^2.2.4",
-    "rollup-plugin-typescript2": "^0.35.0",
-    "tslib": "^2.6.0",
-    "typescript": "^5.1.6"
+    "@types/bun": "^1.5.0",
+    "joi": "^18",
+    "joi17": "npm:joi@^17"
   },
   "files": [
-    "lib/"
+    "lib/index.js",
+    "lib/index.cjs",
+    "lib/index.d.ts",
+    "lib/index.d.cts",
+    "CHANGELOG.md"
   ],
   "keywords": [
     "Joi",
@@ -60,5 +62,5 @@
     "url": "https://github.com/kamronbatman/joi-password-complexity/issues"
   },
   "homepage": "https://github.com/kamronbatman/joi-password-complexity#readme",
-  "packageManager": "yarn@3.6.1"
+  "packageManager": "bun@1.5.0"
 }

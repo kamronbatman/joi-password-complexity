@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## v6.0.0
+- [X] Adds support for joi v18. Joi v17 still works.
+- [X] [#21] Adds custom requirements through the `rules` option.
+- [X] Fixes every password being rejected when options were passed without `min` or `max`. A missing limit now means no limit.
+- [X] Adds separate type definitions for `require()` and `import`.
+- [X] Replaces yarn, rollup, babel, jest and eslint with bun.
+
+### BREAKING CHANGES
+- Passing options without `min` or `max` no longer rejects every password. Set both if you need both limits.
+- Options that are `NaN` now throw when the schema is created.
+- Only the package root can be imported. Deep imports such as `joi-password-complexity/lib/index.es.js` no longer resolve.
+- Only Node.js versions that are still maintained are supported, currently 22 and newer.
+- The joi peer dependency is now `^17.0.0 || ^18.0.0` instead of `>= 17`.
+- TypeScript users who load the package with `require()` need TypeScript 5.3 or newer, and `import x = require('joi-password-complexity')` is now the function itself.
+
 ## 5.1.0
 - [X] Fixes bad commonjs/esm import
 - [X] Updates dependencies

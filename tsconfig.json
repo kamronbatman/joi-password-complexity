@@ -1,25 +1,34 @@
 {
   "compilerOptions": {
-    "outDir": "lib",
-    "target": "es2020",
-    "lib": ["dom", "dom.iterable", "esnext"],
-    "allowJs": true,
-    "skipLibCheck": true,
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
-    "strict": true,
-    "forceConsistentCasingInFileNames": true,
-    "module": "es2022",
-    "moduleResolution": "node",
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "declaration": true,
-    "typeRoots": [
-      "src/@types",
-      "node_modules/@types"
+    "target": "ES2020",
+    "lib": [
+      "ES2020"
     ],
-    "types": ["jest"]
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "types": [
+      "bun"
+    ]
   },
-  "include": ["src"],
-  "exclude": ["lib", "node_modules", "**/*.spec.ts", "**/*.test.ts"]
+  "include": [
+    "src",
+    "test"
+  ],
+  "exclude": [
+    "test/consumers"
+  ]
 }
